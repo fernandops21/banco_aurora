@@ -33,7 +33,15 @@ def _secret(name):
 
 API_KEY = os.getenv("LLM_API_KEY") or _secret("LLM_API_KEY") or os.getenv("GROQ_API_KEY")
 
-st.set_page_config(page_title="Pergunte ao nosso CEO · Banco Aurora", page_icon=str(ROOT / "assets/avatar.jpg"), layout="wide")
+def asset(name):
+    """Acha a imagem em assets/ ou na raiz do repositório (upload pelo site do GitHub costuma achatar pastas)."""
+    for p in (ROOT / "assets" / name, ROOT / name):
+        if p.exists():
+            return p
+    return None
+
+
+st.set_page_config(page_title="Pergunte ao nosso CEO · Banco Aurora", page_icon=str(asset("avatar.jpg") or "🌅"), layout="wide")
 
 
 # ---------------------------------------------------------------- dados
@@ -81,7 +89,8 @@ def cite_html(text):
 
 
 def b64(p):
-    return base64.b64encode((ROOT / p).read_bytes()).decode()
+    f = asset(Path(p).name)
+    return base64.b64encode(f.read_bytes()).decode() if f else ""
 
 
 # ---------------------------------------------------------------- visual
@@ -118,7 +127,7 @@ h1,h2,h3 {{ color:var(--ink); }}
 if not client:
     st.error("Falta a chave do modelo. No Streamlit Cloud, abra **Settings → Secrets** do app e adicione `LLM_API_KEY = \"sua-chave\"` com sua chave da Groq (console.groq.com/keys).")
 
-AVATAR = str(ROOT / "assets/avatar.jpg")
+AVATAR = str(asset("avatar.jpg")) if asset("avatar.jpg") else "🌅"
 tab_chat, tab_eval, tab_base = st.tabs(["Chat", "Avaliação (40 perguntas)", "Base de conhecimento"])
 
 # ---------------------------------------------------------------- chat
