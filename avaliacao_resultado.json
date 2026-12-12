@@ -1,0 +1,17 @@
+{
+ "gerado_em": "transcrito da tela do painel online (rodada anterior)",
+ "observacao": "Arquivo montado a partir do print da aba de avaliação. Contém as métricas e as 4 perguntas com erro. As 36 perguntas certas não estão aqui: para o detalhe completo, rode gerar_avaliacao.py ou use o botão 'Baixar resultado (JSON)' na versão nova.",
+ "metricas": {
+  "acerto": {"acertos": 36, "n": 40, "pct": 90.0},
+  "citacao": {"acertos": 35, "n": 35, "pct": 100.0},
+  "vigencia": {"acertos": 7, "n": 7, "pct": 100.0},
+  "recusa": {"acertos": 5, "n": 5, "pct": 100.0},
+  "recall": {"acertos": 35, "n": 35, "pct": 100.0}
+ },
+ "itens": [
+  {"id": "Q05", "pergunta": "Qual é o juro do rotativo?", "gabarito": "", "resposta": "", "esperado": "R017", "dificuldade": "", "acao": "responder", "fontes": ["R017"], "recuperados": ["R017"], "ok": false, "why": "não menciona limite de 30 dias para uso do rotativo"},
+  {"id": "Q18", "pergunta": "Atrasei uma parcela. Quando sou negativado?", "gabarito": "", "resposta": "", "esperado": "R046", "dificuldade": "", "acao": "responder", "fontes": ["R046"], "recuperados": ["R046"], "ok": false, "why": "não inclui multa de 2% nem mora de 1% a.m."},
+  {"id": "Q26", "pergunta": "Qual o prazo para contestar uma compra no cartão?", "gabarito": "", "resposta": "", "esperado": "R025", "dificuldade": "", "acao": "responder", "fontes": ["R025"], "recuperados": ["R025"], "ok": false, "why": "não menciona crédito provisório em até 5 dias úteis"},
+  {"id": "Q34", "pergunta": "Quanto posso mandar para o exterior por vez?", "gabarito": "", "resposta": "", "esperado": "R060", "dificuldade": "", "acao": "responder", "fontes": ["R060"], "recuperados": ["R060"], "ok": false, "why": "não informa spread de 2% nem IOF"}
+ ]
+}

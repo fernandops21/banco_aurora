@@ -22,7 +22,8 @@ def chave_api() -> str | None:
 
 def criar_chat(api_key: str):
     """Devolve chat(messages, json_mode) -> texto. Tenta de novo em caso de limite (429)."""
-    client = OpenAI(api_key=api_key, base_url=BASE_URL)
+    # timeout curto e sem retry interno do SDK: o laço abaixo cuida das tentativas (evita travar ~10 min numa chamada)
+    client = OpenAI(api_key=api_key, base_url=BASE_URL, timeout=60, max_retries=0)
 
     def chat(messages, json_mode=False):
         kwargs = {"model": MODEL, "messages": messages, "temperature": 0.1}

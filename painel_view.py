@@ -4,6 +4,7 @@ Fica no mesmo app do chat, acessível em `/painel`, protegido pela senha PAINEL_
 (nos secrets do Streamlit ou variável de ambiente). Sem a senha configurada, o painel não abre.
 """
 import hmac
+import json
 import os
 from pathlib import Path
 
@@ -11,11 +12,12 @@ import pandas as pd
 import streamlit as st
 
 import db
-from avaliacao import avaliar
+from avaliacao import avaliar, carregar as carregar_avaliacao, salvar as salvar_avaliacao
 from llm import chave_api, criar_chat
 from rag import BM25, load_base
 
 ROOT = Path(__file__).parent
+ARQUIVO_AVALIACAO = ROOT / "avaliacao_resultado.json"  # gerado por gerar_avaliacao.py
 TOP_K = int(os.getenv("RAG_TOP_K", "4"))
 LIMIAR = float(os.getenv("RAG_LIMIAR", "1.0"))
 N_TROCAS = int(os.getenv("HISTORICO_TROCAS", "5"))
@@ -137,16 +139,37 @@ def render():
         st.subheader("Avaliação contra o gabarito (40 perguntas)")
         st.caption("Usa o mesmo fluxo do chat, sem registrar nada nos KPIs. Gasta chamadas do LLM.")
         if st.button("Rodar avaliação", type="primary", disabled=chat is None):
-            with st.spinner("Respondendo e julgando as 40 perguntas..."):
-                st.session_state.aval = avaliar(gabarito, indice, chat, top_k=TOP_K, limiar=LIMIAR, n_trocas=N_TROCAS)
+            barra = st.progress(0, text="Respondendo as perguntas...")
+            st.session_state.aval = avaliar(
+                gabarito, indice, chat, top_k=TOP_K, limiar=LIMIAR, n_trocas=N_TROCAS,
+                progresso=lambda f, t: barra.progress(f / t, text=f"Respondendo {f} de {t}..."))
+            barra.empty()
+            try:  # no Streamlit Cloud o arquivo some quando o app reinicia; o botão de baixar garante a cópia
+                salvar_avaliacao(st.session_state.aval, ARQUIVO_AVALIACAO)
+            except OSError:
+                pass
         res = st.session_state.get("aval")
+        if res is None:
+            res = carregar_avaliacao(ARQUIVO_AVALIACAO)
+            if res:
+                st.caption(f"Último resultado salvo em {res.get('gerado_em', '?')}.")
         if res:
+            st.download_button("Baixar resultado (JSON)", data=json.dumps(res, ensure_ascii=False, indent=1),
+                               file_name="avaliacao_resultado.json", mime="application/json")
             m = res["metricas"]
             cols = st.columns(5)
             for col, (nome, key) in zip(cols, [("Acerto", "acerto"), ("Citação", "citacao"), ("Vigência", "vigencia"),
                                                ("Recusa", "recusa"), ("Recall da busca", "recall")]):
                 t = m[key]
                 col.metric(nome, pct(t["acertos"], t["n"]), f"{t['acertos']} de {t['n']}")
+            with st.expander("O que significa cada métrica"):
+                st.markdown(
+                    "- **Acerto:** % de respostas que o juiz (outra checagem do modelo) considerou corretas em relação ao gabarito.\n"
+                    "- **Citação:** nas perguntas com uma regra certa esperada, % em que o bot citou essa regra nas fontes.\n"
+                    "- **Vigência:** nas perguntas marcadas como 'Ambígua' (regra antiga e nova podem confundir), % em que o bot usou a regra vigente.\n"
+                    "- **Recusa:** nas perguntas fora da base, % em que o bot não inventou resposta e recusou ou ofereceu atendente.\n"
+                    "- **Recall da busca:** % em que a regra certa apareceu entre os trechos encontrados pela busca, antes de o modelo responder. "
+                    "Se está alto e ainda há erro, o problema está na resposta do modelo, não na busca.")
             erradas = [i for i in res["itens"] if i["ok"] is False or
                        (i["esperado"] and i["esperado"] not in i["fontes"]) or (not i["esperado"] and i["acao"] == "responder")]
             st.markdown(f"**Perguntas com erro ({len(erradas)})**")

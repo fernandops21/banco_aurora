@@ -140,6 +140,23 @@ def _avaliar(indice_msg: int, valor: int):
         st.session_state.oferta_pendente = True
 
 
+def _iniciar_encerramento():
+    """Pede a nota de 1 a 5 estrelas. Usado pelo botão e pelo texto 'encerrar'."""
+    if st.session_state.encerrando:
+        return
+    st.session_state.encerrando = True
+    st.session_state.msgs.append({"role": "assistant", "content": "Antes de encerrar, como você avalia este atendimento? "
+                                  "Escolha de 1 a 5 estrelas abaixo.", "id": None, "fb": None, "sistema": True})
+
+
+def _salvar_nota(n: int):
+    if st.session_state.conv_id:
+        db.encerrar_conversa(st.session_state.conv_id, n)
+    _reset()
+    st.session_state.msgs.append({"role": "assistant", "content": SAUDACAO, "id": None, "fb": None, "sistema": True})
+    st.toast(f"Obrigado! Nota {n} registrada.")
+
+
 def _enviar(texto: str):
     """Registra a pergunta do cliente. Trata encerrar/transbordo por texto; o resto vai para o modelo na próxima execução."""
     conv_id = _garantir_conversa()
@@ -149,9 +166,7 @@ def _enviar(texto: str):
     st.session_state.perguntas.append(masked)
 
     if RE_ENCERRAR.match(masked):
-        st.session_state.encerrando = True
-        st.session_state.msgs.append({"role": "assistant", "content": "Antes de encerrar, como você avalia este atendimento? "
-                                      "Escolha uma nota de 1 a 5 nos botões abaixo.", "id": None, "fb": None, "sistema": True})
+        _iniciar_encerramento()
         return
     if RE_ATENDENTE.search(masked) or (st.session_state.oferta_pendente and RE_SIM.match(masked)):
         st.session_state.oferta_pendente = False
@@ -194,6 +209,10 @@ def _responder():
 if chat is None:
     st.error("Falta a chave do modelo (LLM_API_KEY). Configure nos secrets do app.")
 
+_, col_encerrar = st.columns([3, 1])
+col_encerrar.button("Encerrar atendimento", key="btn_encerrar", use_container_width=True,
+                    disabled=st.session_state.encerrando, on_click=_iniciar_encerramento)
+
 box = st.container(height=480, border=True)
 with box:
     for i, m in enumerate(st.session_state.msgs):
@@ -222,10 +241,8 @@ if st.session_state.encerrando:
     st.markdown("**Como você avalia este atendimento?** (1 = muito ruim, 5 = muito bom)")
     notas = st.columns(5)
     for n, col in enumerate(notas, 1):
-        if col.button(str(n), key=f"nota{n}"):
-            db.encerrar_conversa(st.session_state.conv_id, n) if st.session_state.conv_id else None
-            _reset()
-            st.rerun()
+        col.button("⭐" * n, key=f"nota{n}", help=f"Nota {n} de 5", use_container_width=True,
+                   on_click=_salvar_nota, args=(n,))
 
 if st.session_state.transferida:
     st.info("Você está na fila de atendimento com uma pessoa.")

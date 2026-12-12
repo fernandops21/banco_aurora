@@ -1,6 +1,7 @@
 """Avaliação contra o gabarito (aba 'Perguntas de teste' da planilha)."""
 import json
 import re
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from assistente import responder
 
@@ -12,18 +13,29 @@ JUIZ = (
 )
 
 
-def avaliar(rows: list[dict], indice, chat, top_k=4, limiar=0.0, n_trocas=5) -> dict:
-    """rows: linhas do gabarito com chaves ID, Pergunta do cliente, Resposta correta, ID da regra, Dificuldade."""
-    itens = []
-    for r in rows:
-        resp, hits = responder(r["Pergunta do cliente"], [], indice, chat,
-                               top_k=top_k, limiar=limiar, n_trocas=n_trocas)
-        itens.append({
-            "id": r["ID"], "pergunta": r["Pergunta do cliente"], "gabarito": r["Resposta correta"],
-            "esperado": None if r["ID da regra"] == "—" else r["ID da regra"],
-            "dificuldade": r["Dificuldade"], "resposta": resp.resposta, "acao": resp.acao,
-            "fontes": [f.id_regra for f in resp.fontes], "recuperados": [h["ID"] for _, h in hits],
-        })
+def _responder_item(r, indice, chat, top_k, limiar, n_trocas) -> dict:
+    resp, hits = responder(r["Pergunta do cliente"], [], indice, chat,
+                           top_k=top_k, limiar=limiar, n_trocas=n_trocas)
+    return {
+        "id": r["ID"], "pergunta": r["Pergunta do cliente"], "gabarito": r["Resposta correta"],
+        "esperado": None if r["ID da regra"] == "—" else r["ID da regra"],
+        "dificuldade": r["Dificuldade"], "resposta": resp.resposta, "acao": resp.acao,
+        "fontes": [f.id_regra for f in resp.fontes], "recuperados": [h["ID"] for _, h in hits],
+    }
+
+
+def avaliar(rows: list[dict], indice, chat, top_k=4, limiar=0.0, n_trocas=5,
+            workers: int = 2, progresso=None) -> dict:
+    """rows: linhas do gabarito com chaves ID, Pergunta do cliente, Resposta correta, ID da regra, Dificuldade.
+    Perguntas são respondidas em paralelo (`workers` por vez); `progresso(feitas, total)` é chamado a cada item."""
+    itens = [None] * len(rows)
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        futuros = {ex.submit(_responder_item, r, indice, chat, top_k, limiar, n_trocas): n
+                   for n, r in enumerate(rows)}
+        for feitas, f in enumerate(as_completed(futuros), 1):
+            itens[futuros[f]] = f.result()
+            if progresso:
+                progresso(feitas, len(rows))
 
     # Juiz: LLM compara resposta com gabarito (veredito binário).
     try:
@@ -40,6 +52,22 @@ def avaliar(rows: list[dict], indice, chat, top_k=4, limiar=0.0, n_trocas=5) -> 
         i["why"] = v.get("why", "")
 
     return {"itens": itens, "metricas": _metricas(itens)}
+
+
+def salvar(resultado: dict, caminho) -> None:
+    """Guarda o resultado num JSON, para o painel mostrar sem rodar tudo de novo."""
+    import datetime
+    dados = {"gerado_em": datetime.datetime.now().strftime("%d/%m/%Y %H:%M"), **resultado}
+    with open(caminho, "w", encoding="utf-8") as f:
+        json.dump(dados, f, ensure_ascii=False, indent=1)
+
+
+def carregar(caminho) -> dict | None:
+    try:
+        with open(caminho, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
 
 
 def _taxa(acertos: int, n: int):
