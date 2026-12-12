@@ -3,6 +3,7 @@ import math
 import re
 import unicodedata
 from collections import Counter
+from datetime import date, datetime
 
 import pandas as pd
 
@@ -49,9 +50,25 @@ def fmt_rule(r: dict) -> str:
             f"{r['Condição/exceção']} (fonte {r['Fonte normativa interna']}, vigente desde {r['Vigência início']})")
 
 
+def _data(s) -> date | None:
+    s = str(s or "").strip()
+    return datetime.strptime(s, "%d/%m/%Y").date() if s else None
+
+
+def vigente_em(r: dict, hoje: date) -> bool:
+    """Status 'Vigente' e vigência válida na data: início <= hoje e fim vazio ou >= hoje."""
+    if r.get("Status") != "Vigente":
+        return False
+    inicio, fim = _data(r.get("Vigência início")), _data(r.get("Vigência fim"))
+    if inicio is None or inicio > hoje:
+        return False
+    return fim is None or fim >= hoje
+
+
 class BM25:
-    def __init__(self, kb: pd.DataFrame, k1=1.2, b=0.75):
-        self.rules = kb[kb["Status"] == "Vigente"].to_dict("records")
+    def __init__(self, kb: pd.DataFrame, k1=1.2, b=0.75, hoje: date | None = None):
+        hoje = hoje or date.today()
+        self.rules = [r for r in kb.to_dict("records") if vigente_em(r, hoje)]
         self.docs = [
             tokenize(" ".join([r["Categoria"], r["Produto/serviço"], r["Regra ou tarifa"],
                                r["Regra ou tarifa"], r["Valor"], r["Condição/exceção"]]))
@@ -63,7 +80,8 @@ class BM25:
         self.df = Counter(w for d in self.docs for w in set(d))
         self.k1, self.b = k1, b
 
-    def search(self, query: str, k: int = 5):
+    def search(self, query: str, k: int = 5, limiar: float = 0.0):
+        """Top-k regras vigentes com score >= limiar. Lista vazia = nenhum trecho relevante."""
         q = set(tokenize(query))
         scored = []
         for r, tf, d in zip(self.rules, self.tf, self.docs):
@@ -74,7 +92,7 @@ class BM25:
                     continue
                 idf = math.log(1 + (self.N - self.df[w] + 0.5) / (self.df[w] + 0.5))
                 s += idf * f * (self.k1 + 1) / (f + self.k1 * (1 - self.b + self.b * len(d) / self.avg))
-            if s > 0:
+            if s > 0 and s >= limiar:
                 scored.append((s, r))
         scored.sort(key=lambda x: -x[0])
         return scored[:k]
