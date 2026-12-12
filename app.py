@@ -46,7 +46,7 @@ st.markdown("""
 .stApp { background:#fff6ee; }
 [data-testid="stHeader"] { background:transparent; }
 .block-container { padding-top:1.2rem; max-width:1180px; }
-[data-testid="stBottom"] > div { max-width:1180px; margin:0 auto; }
+[data-testid="stBottomBlockContainer"] { max-width:1180px !important; margin:0 auto !important; padding-left:0 !important; padding-right:0 !important; }
 h1,h2,h3 { color:var(--ink); }
 .hero { display:grid; grid-template-columns:minmax(0,1fr) clamp(140px,28vw,320px); align-items:end; gap:24px;
         background:#fff; border-bottom:4px solid var(--hot); border-radius:18px 18px 0 0; padding:24px 28px 0; overflow:hidden; }
