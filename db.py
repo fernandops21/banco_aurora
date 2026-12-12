@@ -78,10 +78,11 @@ def registrar_transbordo(conversa_id, motivo, origem, resumo) -> None:
 
 
 def encerrar_conversa(conversa_id, csat: int | None) -> None:
-    """Fim do atendimento pelo cliente. Conversa com transbordo termina quando o atendente conclui."""
+    """Fim do atendimento pelo cliente. Em transbordo, o fim vale até o atendente concluir (concluir_transbordo
+    sobrescreve com a hora real da conclusão). Sem transbordo, a conversa vira 'resolvida_bot'."""
     with _con() as c:
         c.execute("UPDATE conversas SET csat=? WHERE id=?", (csat, conversa_id))
-        c.execute("UPDATE conversas SET fim=?, status='resolvida_bot' WHERE id=? AND status IS NULL",
+        c.execute("UPDATE conversas SET fim=COALESCE(fim, ?), status=COALESCE(status, 'resolvida_bot') WHERE id=?",
                   (time.time(), conversa_id))
 
 

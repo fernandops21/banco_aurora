@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 
+import altair as alt
 import pandas as pd
 import streamlit as st
 
@@ -35,6 +36,23 @@ def _senha_configurada():
 def carregar():
     kb, gab = load_base(str(ROOT / "base_banco_aurora.xlsx"))
     return BM25(kb), gab.to_dict("records")
+
+
+NOMES_MOTIVO = {"pedido_cliente": "Pedido do cliente", "dados_da_conta": "Dados da conta",
+                "frustracao": "Frustração", "sem_resposta_na_base": "Sem resposta na base"}
+NOMES_ORIGEM = {"cliente": "Cliente pediu", "bot": "Bot decidiu"}
+
+
+def _barras(df, campo, nomes, cor):
+    """Barras horizontais com nome legível e valor ao lado de cada barra."""
+    dados = df.groupby(campo, as_index=False)["n"].sum()
+    dados["nome"] = dados[campo].map(lambda x: nomes.get(x, x))
+    base = alt.Chart(dados).encode(
+        y=alt.Y("nome:N", sort="-x", title=None, axis=alt.Axis(labelFontSize=15, labelLimit=300, labelPadding=8)),
+        x=alt.X("n:Q", title=None, axis=alt.Axis(labelFontSize=13, grid=True, tickMinStep=1)))
+    barras = base.mark_bar(color=cor, cornerRadiusEnd=4, size=28)
+    valores = base.mark_text(align="left", dx=6, fontSize=15, fontWeight="bold", color="#2b1a0d").encode(text="n:Q")
+    return (barras + valores).properties(height=max(140, 60 * len(dados)))
 
 
 def pct(parte, total):
@@ -127,11 +145,11 @@ def render():
             df = pd.DataFrame(k["motivos"])
             g = st.columns(2)
             with g[0].container(border=True):
-                st.markdown("**Transbordos por motivo**")
-                st.bar_chart(df.groupby("motivo", as_index=False)["n"].sum().set_index("motivo"), color="#f6862a")
+                st.markdown("#### Transbordos por motivo")
+                st.altair_chart(_barras(df, "motivo", NOMES_MOTIVO, "#f6862a"), use_container_width=True)
             with g[1].container(border=True):
-                st.markdown("**Transbordos por origem**")
-                st.bar_chart(df.groupby("origem", as_index=False)["n"].sum().set_index("origem"), color="#2b1a0d")
+                st.markdown("#### Transbordos por origem")
+                st.altair_chart(_barras(df, "origem", NOMES_ORIGEM, "#2b1a0d"), use_container_width=True)
         else:
             st.info("Nenhum transbordo registrado ainda. Use 'Gerar dados fictícios' para ver os gráficos.")
 
