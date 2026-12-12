@@ -1,7 +1,7 @@
 """Vorcarlos · Assistente de tarifas e regras do Banco Aurora (app do cliente).
 
 Chat com o cliente: resposta em JSON, fonte, 👍/👎, transbordo fictício com resumo
-e encerramento com nota (CSAT). KPIs e avaliação ficam no painel separado (painel.py).
+e encerramento com nota (CSAT). KPIs e avaliação ficam no painel separado (painel_view.py, página /painel).
 """
 import base64
 import os
@@ -40,10 +40,7 @@ def b64(name):
 AVATAR = str(asset("avatar.jpg")) if asset("avatar.jpg") else "🌅"
 st.set_page_config(page_title="Vorcarlos · Banco Aurora", page_icon=AVATAR, layout="wide")
 
-if st.query_params.get("painel") == "1":  # painel interno: só para quem conhece o link e a senha
-    import painel
-    painel.render()
-    st.stop()
+st.markdown("<style>[data-testid='stSidebarNav'] { display: none; }</style>", unsafe_allow_html=True)
 
 st.markdown("""
 <style>
