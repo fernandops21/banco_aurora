@@ -6,6 +6,7 @@ e encerramento com nota (CSAT). KPIs e avaliação ficam no painel separado (pai
 import base64
 import os
 import random
+import re
 from pathlib import Path
 
 import streamlit as st
@@ -79,7 +80,17 @@ def carregar_indice():
 
 
 def _reset():
-    st.session_state.update(conv_id=None, msgs=[], transferida=False, perguntas=[], regras=[], encerrando=False, pendente=False)
+    st.session_state.update(conv_id=None, msgs=[], transferida=False, perguntas=[], regras=[], encerrando=False,
+                           pendente=False, oferta_pendente=False)
+
+
+# Intenções reconhecidas no texto do cliente (sem botões)
+RE_ATENDENTE = re.compile(r"(falar|quero|preciso|passa|transfere|transferir|chamar|conversar)\b.*\b(atendente|atendimento|humano|pessoa|gente)\b"
+                          r"|^\s*atendente\s*[.!?]*\s*$", re.I)
+RE_ENCERRAR = re.compile(r"^\s*(encerrar|encerrar atendimento|finalizar|sair)\s*[.!?]*\s*$", re.I)
+RE_SIM = re.compile(r"^\s*(sim|s|claro|pode|pode sim|quero|ok|aceito|isso)\s*[.!?]*\s*$", re.I)
+MSG_OFERTA = ("Não tenho essa informação com segurança na nossa base. Quer falar com um atendente? "
+              "Responda **sim** ou digite **falar com atendente**.")
 
 
 if "msgs" not in st.session_state:
@@ -124,18 +135,29 @@ def _avaliar(indice_msg: int, valor: int):
     db.registrar_feedback(m["id"], valor)
     if valor < 0:
         st.session_state.msgs.append({
-            "role": "assistant", "content": "Sinto muito que a resposta não tenha ajudado. "
-                                            "Quer que eu te transfira para um atendente?",
-            "id": None, "fb": None, "sistema": True, "oferta": True, "motivo": m.get("motivo")})
+            "role": "assistant", "content": "Sinto muito que a resposta não tenha ajudado. " + MSG_OFERTA,
+            "id": None, "fb": None, "sistema": True})
+        st.session_state.oferta_pendente = True
 
 
 def _enviar(texto: str):
-    """Registra a pergunta do cliente e marca para responder na próxima execução (a mensagem aparece já)."""
+    """Registra a pergunta do cliente. Trata encerrar/transbordo por texto; o resto vai para o modelo na próxima execução."""
     conv_id = _garantir_conversa()
     masked = mascarar(texto)
     st.session_state.msgs.append({"role": "user", "content": masked, "id": None, "fb": None})
     db.registrar_mensagem(conv_id, "cliente", masked)
     st.session_state.perguntas.append(masked)
+
+    if RE_ENCERRAR.match(masked):
+        st.session_state.encerrando = True
+        st.session_state.msgs.append({"role": "assistant", "content": "Antes de encerrar, como você avalia este atendimento? "
+                                      "Escolha uma nota de 1 a 5 nos botões abaixo.", "id": None, "fb": None, "sistema": True})
+        return
+    if RE_ATENDENTE.search(masked) or (st.session_state.oferta_pendente and RE_SIM.match(masked)):
+        st.session_state.oferta_pendente = False
+        _transferir("pedido_cliente", "cliente")
+        return
+    st.session_state.oferta_pendente = False
     st.session_state.pendente = True
 
 
@@ -165,8 +187,8 @@ def _responder():
         origem = "cliente" if motivo == "pedido_cliente" else "bot"
         _transferir(motivo or "pedido_cliente", origem)
     elif acao == "oferecer_transbordo":
-        st.session_state.msgs[-1]["oferta"] = True
-        st.session_state.msgs[-1]["motivo"] = motivo or "sem_resposta_na_base"
+        st.session_state.msgs.append({"role": "assistant", "content": MSG_OFERTA, "id": None, "fb": None, "sistema": True})
+        st.session_state.oferta_pendente = True
 
 
 if chat is None:
@@ -185,9 +207,6 @@ with box:
                 c1, c2, _ = st.columns([1, 1, 6])
                 c1.button("👍", key=f"up{i}", on_click=_avaliar, args=(i, 1))
                 c2.button("👎", key=f"down{i}", on_click=_avaliar, args=(i, -1))
-            if m.get("oferta") and not st.session_state.transferida:
-                st.button("Sim, quero falar com um atendente", key=f"of{i}", type="primary",
-                          on_click=_transferir, args=(m.get("motivo") or "sem_resposta_na_base", "cliente"))
     if st.session_state.get("pendente"):
         with st.chat_message("assistant", avatar=AVATAR):
             with st.spinner("Consultando a base..."):
@@ -198,13 +217,6 @@ with box:
 if st.session_state.get("mostrar_fila"):
     st.session_state.mostrar_fila = False
     _popup_fila()
-
-botoes = st.columns([2, 2, 6])
-if botoes[0].button("Falar com atendente", disabled=st.session_state.transferida):
-    _transferir("pedido_cliente", "cliente")
-    st.rerun()
-if botoes[1].button("Encerrar atendimento"):
-    st.session_state.encerrando = True
 
 if st.session_state.encerrando:
     st.markdown("**Como você avalia este atendimento?** (1 = muito ruim, 5 = muito bom)")
