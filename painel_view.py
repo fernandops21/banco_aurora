@@ -1,6 +1,6 @@
 """Painel interno (não é para o cliente): fila de atendimento, KPIs e avaliação do gabarito.
 
-Fica no mesmo app do chat, acessível em `?painel=1`, protegido pela senha PAINEL_SENHA
+Fica no mesmo app do chat, acessível em `/painel`, protegido pela senha PAINEL_SENHA
 (nos secrets do Streamlit ou variável de ambiente). Sem a senha configurada, o painel não abre.
 """
 import hmac
