@@ -7,6 +7,7 @@ import hmac
 import os
 from pathlib import Path
 
+import pandas as pd
 import streamlit as st
 
 import db
@@ -99,27 +100,38 @@ def render():
 
     with aba_kpi:
         k = db.kpis()
-        st.subheader("Indicadores")
-        c = st.columns(4)
-        c[0].metric("Taxa de transbordo", pct(k["transbordos"], k["total"]), f"{k['transbordos']} de {k['total']} atendimentos")
-        c[1].metric("TMA · resolvidas pelo bot", tempo(k["tma_bot"]), f"n = {k['n_bot']}")
-        c[2].metric("TMA · com transbordo", tempo(k["tma_transbordo"]), f"n = {k['n_transbordo']}")
-        c[3].metric("CSAT médio", f"{k['csat']:.2f} / 5" if k["csat"] else "—", f"n = {k['n_csat']}")
-
-        st.markdown("**Transbordos por motivo e origem**")
-        if k["motivos"]:
-            st.dataframe(k["motivos"], hide_index=True)
-        else:
-            st.caption("Nenhum transbordo registrado.")
-
-        st.markdown("**Acurácia em produção (👍 / respostas avaliadas)**")
-        st.write(f"Acurácia: **{pct(k['positivas'], k['avaliadas'])}** (n = {k['avaliadas']})")
-        st.write(f"Taxa de avaliação (avaliadas / total de respostas): **{pct(k['avaliadas'], k['respostas'])}** "
-                 f"(n = {k['respostas']})")
-
-        if st.button("Zerar métricas"):
+        topo = st.columns([4, 2, 2])
+        topo[0].subheader("Indicadores")
+        if topo[1].button("Gerar dados fictícios"):
+            db.gerar_demo()
+            st.rerun()
+        if topo[2].button("Zerar métricas"):
             db.zerar()
             st.rerun()
+        st.caption("'Gerar dados fictícios' adiciona 60 atendimentos de exemplo. 'Zerar métricas' apaga tudo.")
+
+        c = st.columns(4)
+        c[0].metric("Atendimentos", k["total"])
+        c[1].metric("Taxa de transbordo", pct(k["transbordos"], k["total"]), f"{k['transbordos']} transbordos")
+        c[2].metric("CSAT médio", f"{k['csat']:.1f} / 5" if k["csat"] else "—", f"n = {k['n_csat']}")
+        c[3].metric("Acurácia (👍)", pct(k["positivas"], k["avaliadas"]), f"n = {k['avaliadas']}")
+
+        c = st.columns(3)
+        c[0].metric("TMA · resolvidas pelo bot", tempo(k["tma_bot"]), f"n = {k['n_bot']}")
+        c[1].metric("TMA · com transbordo", tempo(k["tma_transbordo"]), f"n = {k['n_transbordo']}")
+        c[2].metric("Taxa de avaliação", pct(k["avaliadas"], k["respostas"]), f"{k['avaliadas']} de {k['respostas']} respostas")
+
+        if k["motivos"]:
+            df = pd.DataFrame(k["motivos"])
+            g = st.columns(2)
+            with g[0].container(border=True):
+                st.markdown("**Transbordos por motivo**")
+                st.bar_chart(df.groupby("motivo", as_index=False)["n"].sum().set_index("motivo"), color="#f6862a")
+            with g[1].container(border=True):
+                st.markdown("**Transbordos por origem**")
+                st.bar_chart(df.groupby("origem", as_index=False)["n"].sum().set_index("origem"), color="#2b1a0d")
+        else:
+            st.info("Nenhum transbordo registrado ainda. Use 'Gerar dados fictícios' para ver os gráficos.")
 
     with aba_aval:
         st.subheader("Avaliação contra o gabarito (40 perguntas)")

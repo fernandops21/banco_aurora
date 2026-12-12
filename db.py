@@ -1,6 +1,7 @@
 """Persistência em SQLite: conversas, mensagens (mascaradas), feedback e transbordos."""
 import json
 import os
+import random
 import sqlite3
 import time
 from pathlib import Path
@@ -138,3 +139,39 @@ def zerar() -> None:
     with _con() as c:
         for t in ("conversas", "mensagens", "feedback", "transbordos"):
             c.execute(f"DELETE FROM {t}")
+
+
+def gerar_demo(n: int = 60, seed: int | None = None) -> None:
+    """Dados FICTÍCIOS para demonstrar o painel. Apagáveis com zerar()."""
+    rnd = random.Random(seed)
+    agora = time.time()
+    motivos = ["pedido_cliente", "dados_da_conta", "frustracao", "sem_resposta_na_base"]
+    with _con() as c:
+        for _ in range(n):
+            inicio = agora - rnd.uniform(0, 30 * 86400)
+            transbordo = rnd.random() < 0.25
+            csat = rnd.choice([1, 2, 3, 4, 4, 5, 5, 5])
+            cur = c.execute("INSERT INTO conversas (inicio, fim, status, csat) VALUES (?,?,?,?)",
+                            (inicio, None, "transbordo" if transbordo else "resolvida_bot", csat))
+            cid = cur.lastrowid
+            fim = inicio + rnd.uniform(60, 240) if not transbordo else inicio + rnd.uniform(400, 1200)
+            if transbordo:
+                motivo = rnd.choice(motivos)
+                origem = "cliente" if motivo == "pedido_cliente" else "bot"
+                criado = inicio + 60
+                assumido = criado + rnd.uniform(30, 300) if rnd.random() < 0.8 else None
+                concluido = fim if rnd.random() < 0.7 else None
+                c.execute("INSERT INTO transbordos (conversa_id, motivo, origem, resumo, criado_em, assumido_em, concluido_em) "
+                          "VALUES (?,?,?,?,?,?,?)",
+                          (cid, motivo, origem, "Resumo fictício da dúvida do cliente.", criado, assumido, concluido))
+            else:
+                c.execute("UPDATE conversas SET fim=? WHERE id=?", (fim, cid))
+            c.execute("INSERT INTO mensagens (conversa_id, papel, texto_mascarado, fontes, acao, motivo, timestamp) "
+                      "VALUES (?,?,?,?,?,?,?)", (cid, "cliente", "Dúvida fictícia sobre tarifa.", "[]", None, None, inicio))
+            mid = c.execute("INSERT INTO mensagens (conversa_id, papel, texto_mascarado, fontes, acao, motivo, timestamp) "
+                            "VALUES (?,?,?,?,?,?,?)",
+                            (cid, "assistente", "Resposta fictícia.", "[]", "transbordar" if transbordo else "responder",
+                             None, inicio + 10)).lastrowid
+            if rnd.random() < 0.4:
+                c.execute("INSERT INTO feedback (mensagem_id, valor, timestamp) VALUES (?,?,?)",
+                          (mid, 1 if rnd.random() < 0.7 else -1, inicio + 20))
