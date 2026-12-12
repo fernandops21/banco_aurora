@@ -40,6 +40,11 @@ def b64(name):
 AVATAR = str(asset("avatar.jpg")) if asset("avatar.jpg") else "🌅"
 st.set_page_config(page_title="Vorcarlos · Banco Aurora", page_icon=AVATAR, layout="wide")
 
+if st.query_params.get("painel") == "1":  # painel interno: só para quem conhece o link e a senha
+    import painel
+    painel.render()
+    st.stop()
+
 st.markdown("""
 <style>
 :root { --hot:#f6862a; --ink:#2b1a0d; --mut:#7a5640; }
