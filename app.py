@@ -75,7 +75,7 @@ def carregar_indice():
 
 
 def _reset():
-    st.session_state.update(conv_id=None, msgs=[], transferida=False, perguntas=[], regras=[], encerrando=False)
+    st.session_state.update(conv_id=None, msgs=[], transferida=False, perguntas=[], regras=[], encerrando=False, pendente=False)
 
 
 if "msgs" not in st.session_state:
@@ -114,13 +114,19 @@ def _avaliar(indice_msg: int, valor: int):
             "id": None, "fb": None, "sistema": True, "oferta": True, "motivo": m.get("motivo")})
 
 
-def _processar(texto: str):
+def _enviar(texto: str):
+    """Registra a pergunta do cliente e marca para responder na próxima execução (a mensagem aparece já)."""
     conv_id = _garantir_conversa()
     masked = mascarar(texto)
     st.session_state.msgs.append({"role": "user", "content": masked, "id": None, "fb": None})
     db.registrar_mensagem(conv_id, "cliente", masked)
     st.session_state.perguntas.append(masked)
+    st.session_state.pendente = True
 
+
+def _responder():
+    conv_id = _garantir_conversa()
+    masked = st.session_state.msgs[-1]["content"]
     historico = [{"role": m["role"], "content": m["content"]} for m in st.session_state.msgs[:-1] if not m.get("sistema")]
     try:
         resp, _ = responder(masked, historico, indice, chat, top_k=TOP_K, limiar=LIMIAR, n_trocas=N_TROCAS)
@@ -151,20 +157,28 @@ def _processar(texto: str):
 if chat is None:
     st.error("Falta a chave do modelo (LLM_API_KEY). Configure nos secrets do app.")
 
-for i, m in enumerate(st.session_state.msgs):
-    with st.chat_message(m["role"], avatar=AVATAR if m["role"] == "assistant" else None):
-        st.markdown(m["content"])
-        if m.get("fontes"):
-            with st.expander("Fonte"):
-                for f in m["fontes"]:
-                    st.write(f"**{f['id_regra']}** · {f['fonte_normativa']}")
-        if m["role"] == "assistant" and m.get("id") and m.get("fb") is None:
-            c1, c2, _ = st.columns([1, 1, 6])
-            c1.button("👍", key=f"up{i}", on_click=_avaliar, args=(i, 1))
-            c2.button("👎", key=f"down{i}", on_click=_avaliar, args=(i, -1))
-        if m.get("oferta") and not st.session_state.transferida:
-            st.button("Sim, quero falar com um atendente", key=f"of{i}", type="primary",
-                      on_click=_transferir, args=(m.get("motivo") or "sem_resposta_na_base", "cliente"))
+box = st.container(height=560, border=True)
+with box:
+    for i, m in enumerate(st.session_state.msgs):
+        with st.chat_message(m["role"], avatar=AVATAR if m["role"] == "assistant" else None):
+            st.markdown(m["content"])
+            if m.get("fontes"):
+                with st.expander("Fonte"):
+                    for f in m["fontes"]:
+                        st.write(f"**{f['id_regra']}** · {f['fonte_normativa']}")
+            if m["role"] == "assistant" and m.get("id") and m.get("fb") is None:
+                c1, c2, _ = st.columns([1, 1, 6])
+                c1.button("👍", key=f"up{i}", on_click=_avaliar, args=(i, 1))
+                c2.button("👎", key=f"down{i}", on_click=_avaliar, args=(i, -1))
+            if m.get("oferta") and not st.session_state.transferida:
+                st.button("Sim, quero falar com um atendente", key=f"of{i}", type="primary",
+                          on_click=_transferir, args=(m.get("motivo") or "sem_resposta_na_base", "cliente"))
+    if st.session_state.get("pendente"):
+        with st.chat_message("assistant", avatar=AVATAR):
+            with st.spinner("Consultando a base..."):
+                _responder()
+        st.session_state.pendente = False
+        st.rerun()
 
 botoes = st.columns(2)
 if botoes[0].button("Falar com atendente", disabled=st.session_state.transferida):
@@ -189,5 +203,5 @@ else:
     if pergunta:
         if chat is None:
             st.stop()
-        _processar(pergunta)
+        _enviar(pergunta)
         st.rerun()
