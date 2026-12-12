@@ -46,6 +46,7 @@ st.markdown("""
 .stApp { background:#fff6ee; }
 [data-testid="stHeader"] { background:transparent; }
 .block-container { padding-top:1.2rem; max-width:1180px; }
+[data-testid="stBottom"] > div { max-width:1180px; margin:0 auto; }
 h1,h2,h3 { color:var(--ink); }
 .hero { display:grid; grid-template-columns:minmax(0,1fr) clamp(140px,28vw,320px); align-items:end; gap:24px;
         background:#fff; border-bottom:4px solid var(--hot); border-radius:18px 18px 0 0; padding:24px 28px 0; overflow:hidden; }
@@ -157,7 +158,7 @@ def _responder():
 if chat is None:
     st.error("Falta a chave do modelo (LLM_API_KEY). Configure nos secrets do app.")
 
-box = st.container(height=560, border=True)
+box = st.container(height=480, border=True)
 with box:
     for i, m in enumerate(st.session_state.msgs):
         with st.chat_message(m["role"], avatar=AVATAR if m["role"] == "assistant" else None):
@@ -180,7 +181,7 @@ with box:
         st.session_state.pendente = False
         st.rerun()
 
-botoes = st.columns(2)
+botoes = st.columns([2, 2, 6])
 if botoes[0].button("Falar com atendente", disabled=st.session_state.transferida):
     _transferir("pedido_cliente", "cliente")
     st.rerun()
