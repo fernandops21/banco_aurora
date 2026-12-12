@@ -3,6 +3,7 @@
 Chat com o cliente: resposta em JSON, fonte, 👍/👎, transbordo fictício com resumo
 e encerramento com nota (CSAT). KPIs e avaliação ficam no painel separado (painel.py).
 """
+import base64
 import os
 from pathlib import Path
 
@@ -23,7 +24,48 @@ SAUDACAO = ("Olá! Eu sou o Vorcarlos, assistente virtual de tarifas e regras do
 MSG_TRANSBORDO = ("Você será atendido por uma pessoa. Já enviei um resumo da sua dúvida para o atendente, "
                   "para você não precisar repetir. Quando terminar, clique em 'Encerrar atendimento'.")
 
-st.set_page_config(page_title="Vorcarlos · Banco Aurora", page_icon="🌅", layout="centered")
+def asset(name):
+    """Acha a imagem em assets/ ou na raiz do repositório."""
+    for p in (ROOT / "assets" / name, ROOT / name):
+        if p.exists():
+            return p
+    return None
+
+
+def b64(name):
+    f = asset(name)
+    return base64.b64encode(f.read_bytes()).decode() if f else ""
+
+
+AVATAR = str(asset("avatar.jpg")) if asset("avatar.jpg") else "🌅"
+st.set_page_config(page_title="Vorcarlos · Banco Aurora", page_icon=AVATAR, layout="wide")
+
+st.markdown("""
+<style>
+:root { --hot:#f6862a; --ink:#2b1a0d; --mut:#7a5640; }
+.stApp { background:#fff6ee; }
+[data-testid="stHeader"] { background:transparent; }
+.block-container { padding-top:1.2rem; max-width:1180px; }
+h1,h2,h3 { color:var(--ink); }
+.hero { display:grid; grid-template-columns:minmax(0,1fr) clamp(140px,28vw,320px); align-items:end; gap:24px;
+        background:#fff; border-bottom:4px solid var(--hot); border-radius:18px 18px 0 0; padding:24px 28px 0; overflow:hidden; }
+.hero .logo { height:30px; margin-bottom:18px; }
+.hero h1 { font-size:clamp(30px,4.5vw,48px); line-height:1.05; margin:0 0 8px; font-weight:800; }
+.hero p { color:var(--mut); margin:0 0 28px; max-width:60ch; }
+.stage { position:relative; width:100%; aspect-ratio:520/600; }
+.disc { position:absolute; left:-8%; right:-8%; bottom:-38%; aspect-ratio:1; border-radius:50%;
+        background:radial-gradient(circle at 50% 45%,#ffb46b,#f6862a 62%); }
+.stage img { position:absolute; left:0; bottom:0; width:100%; filter:drop-shadow(0 10px 18px rgba(43,26,13,.25)); }
+.stButton>button[kind="primary"] { background:var(--hot); border-color:var(--hot); color:var(--ink); font-weight:600; }
+@media(max-width:640px) { .hero { grid-template-columns:minmax(0,1fr) 120px; padding:18px 16px 0; } }
+</style>
+<div class="hero">
+  <div><img class="logo" src="data:image/png;base64,{logo}" alt="Banco Aurora">
+    <h1>Vorcarlos</h1>
+    <p>Assistente de tarifas e regras do Banco Aurora. Respondo com base nas regras vigentes e sempre cito a regra usada. Dados 100% fictícios.</p></div>
+  <div class="stage"><div class="disc"></div><img src="data:image/webp;base64,{ceo}" alt="Vorcarlos, CEO do Banco Aurora"></div>
+</div>
+""".replace("{logo}", b64("logo.png")).replace("{ceo}", b64("ceo.webp")), unsafe_allow_html=True)
 
 
 @st.cache_resource
@@ -106,14 +148,11 @@ def _processar(texto: str):
         st.session_state.msgs[-1]["motivo"] = motivo or "sem_resposta_na_base"
 
 
-st.title("Vorcarlos")
-st.caption("Assistente de tarifas e regras · Banco Aurora · dados fictícios")
-
 if chat is None:
     st.error("Falta a chave do modelo (LLM_API_KEY). Configure nos secrets do app.")
 
 for i, m in enumerate(st.session_state.msgs):
-    with st.chat_message(m["role"]):
+    with st.chat_message(m["role"], avatar=AVATAR if m["role"] == "assistant" else None):
         st.markdown(m["content"])
         if m.get("fontes"):
             with st.expander("Fonte"):
