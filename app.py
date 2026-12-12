@@ -5,6 +5,7 @@ e encerramento com nota (CSAT). KPIs e avaliação ficam no painel separado (pai
 """
 import base64
 import os
+import random
 from pathlib import Path
 
 import streamlit as st
@@ -107,6 +108,17 @@ def _transferir(motivo: str, origem: str):
     db.registrar_transbordo(conv_id, motivo, origem, resumo)
     st.session_state.transferida = True
     st.session_state.msgs.append({"role": "assistant", "content": MSG_TRANSBORDO, "id": None, "fb": None, "sistema": True})
+    st.session_state.posicao_fila = random.randint(2, 6)  # fictício: só para demonstração
+    st.session_state.mostrar_fila = True
+
+
+@st.dialog("Fila de atendimento")
+def _popup_fila():
+    pos = st.session_state.get("posicao_fila", 3)
+    st.markdown(f"Você é o **{pos}º** da fila.")
+    st.caption(f"Tempo estimado: cerca de {pos * 2} minutos. Dados fictícios, só para demonstração.")
+    if st.button("Entendi"):
+        st.rerun()
 
 
 def _avaliar(indice_msg: int, valor: int):
@@ -185,6 +197,10 @@ with box:
                 _responder()
         st.session_state.pendente = False
         st.rerun()
+
+if st.session_state.get("mostrar_fila"):
+    st.session_state.mostrar_fila = False
+    _popup_fila()
 
 botoes = st.columns([2, 2, 6])
 if botoes[0].button("Falar com atendente", disabled=st.session_state.transferida):
